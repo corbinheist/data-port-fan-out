@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+
+#
+# TCP Fan-Out Splitter (Multiple Ports Version)
+# For every SOURCE_PORT:
+#   Connect to SRC_IP:SOURCE_PORT
+#   Duplicate stream to DEST_IP:n for each dest, keeping the same port
+#
+
+# ---- CONFIGURATION ----
+
+SRC_IP="192.168.1.150"
+SRC_BIND_IP=""
+
+# List ALL source ports here
+SOURCE_PORTS=(
+  29979
+  29982
+  29981
+  29984
+  29986
+  29988  # add more ports as needed
+)
+
+# Enable a local TCP listener per port so multiple clients can connect.
+# When enabled, clients connect to LISTEN_IP:LISTEN_PORT and receive a copy.
+ENABLE_LISTENER=true
+LISTEN_IP="0.0.0.0"
+
+# If LISTEN_PORTS is empty, each port will match the SOURCE_PORTS entry.
+LISTEN_PORTS=(
+  # 27997
+  # 27998
+  # 27999
+)
+
+# Optional static destinations (each gets a copy).
+ENABLE_FORWARD=true
+DEST_IPS=(
+  "10.42.1.4"
+  #"192.168.1.152"
+  # add more
+)
+
+# If DEST_PORTS is empty, each port will match the SOURCE_PORTS entry.
+DEST_PORTS=(
+  # 27997
+  # 27998
+  # 27999
+)
+
+# ---- FUNCTION ----
+
+fanout_port() {
+    local PORT="$1"
+    local INDEX="$2"
+    local LISTEN_PORT=""
+
+    echo "[INFO] Fan-out worker starting for source port ${PORT}..."
+
+    while true; do
+        local PY_ARGS=( "--source" "${SRC_IP}" "--source-port" "${PORT}" )
+        if [[ -n "${SRC_BIND_IP}" ]]; then
+            PY_ARGS+=( "--source-bind-ip" "${SRC_BIND_IP}" )
+        fi
+
+        if [[ "${ENABLE_LISTENER}" == "true" ]]; then
+            if [[ ${#LISTEN_PORTS[@]} -gt 0 ]]; then
+                LISTEN_PORT="${LISTEN_PORTS[$INDEX]}"
+            else
+                LISTEN_PORT="${PORT}"
+            fi
+            PY_ARGS+=( "--listen-ip" "${LISTEN_IP}" "--listen-port" "${LISTEN_PORT}" )
+        fi
+
+        if [[ "${ENABLE_FORWARD}" == "true" ]]; then
+            local DEST_PORT=""
+            if [[ ${#DEST_PORTS[@]} -gt 0 ]]; then
+                DEST_PORT="${DEST_PORTS[$INDEX]}"
+            else
+                DEST_PORT="${PORT}"
+            fi
+            for IP in "${DEST_IPS[@]}"; do
+                PY_ARGS+=( "--dest" "${IP}:${DEST_PORT}" )
+            done
+        fi
+
+        echo "[INFO] Starting fan-out for source ${SRC_IP}:${PORT}"
+        if [[ "${ENABLE_LISTENER}" == "true" ]]; then
+            echo "[INFO] Listener enabled on ${LISTEN_IP}:${LISTEN_PORT}"
+        fi
+        if [[ "${ENABLE_FORWARD}" == "true" ]]; then
+            echo "[INFO] Forwarding enabled to ${#DEST_IPS[@]} destination(s)"
+        fi
+
+        python ./tcp_fanout.py "${PY_ARGS[@]}"
+
+        echo "[WARN] Fan-out exited for ${SRC_IP}:${PORT}. Restarting in 2 seconds..."
+        sleep 2
+    done
+}
+
+# ---- MAIN ----
+
+# Start a separate background worker for each port
+INDEX=0
+for PORT in "${SOURCE_PORTS[@]}"; do
+    fanout_port "$PORT" "$INDEX" &
+    echo "[INFO] Started fan-out worker for port ${PORT} (PID $!)"
+    INDEX=$((INDEX + 1))
+done
+
+# Keep script alive
+wait
