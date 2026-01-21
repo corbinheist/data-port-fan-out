@@ -49,6 +49,9 @@ DEST_PORTS=(
   # 27999
 )
 
+# Throughput monitor interval in seconds (0 to disable).
+THROUGHPUT_INTERVAL=5
+
 # ---- FUNCTION ----
 
 fanout_port() {
@@ -93,7 +96,7 @@ fanout_port() {
             echo "[INFO] Forwarding enabled to ${#DEST_IPS[@]} destination(s)"
         fi
 
-        python ./tcp_fanout.py "${PY_ARGS[@]}"
+        python ./tcp_fanout.py "${PY_ARGS[@]}" --throughput-interval "${THROUGHPUT_INTERVAL}"
 
         echo "[WARN] Fan-out exited for ${SRC_IP}:${PORT}. Restarting in 2 seconds..."
         sleep 2

@@ -106,6 +106,7 @@ DEST_IPS=(
 | `ENABLE_FORWARD` | Enable static destination forwarding |
 | `DEST_IPS` | All static destinations to forward data to |
 | `DEST_PORTS` | Optional per-port overrides for static destination ports |
+| `THROUGHPUT_INTERVAL` | Throughput stats sample interval in seconds (0 to disable) |
 
 ---
 
@@ -138,6 +139,18 @@ Source 192.168.1.150:27998 -> local listener 0.0.0.0:27998
 ```
 
 Each stream is duplicated identically.
+
+---
+
+## Throughput Monitoring
+
+Each port logs periodic throughput stats in Mbps:
+
+```
+[STAT] 192.168.1.150:27997 in 12.345 Mbps out 37.035 Mbps
+```
+
+Configure the sample interval (or disable) with `THROUGHPUT_INTERVAL`.
 
 ---
 
