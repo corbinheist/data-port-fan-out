@@ -22,6 +22,16 @@ SOURCE_PORTS=(
   29988  # add more ports as needed
 )
 
+# Optional labels aligned with SOURCE_PORTS (omit or leave empty for default label = port).
+PORT_LABELS=(
+  # "Radar-A"
+  # "Radar-B"
+  # "Radar-C"
+  # "Radar-D"
+  # "Radar-E"
+  # "Radar-F"
+)
+
 # Enable a local TCP listener per port so multiple clients can connect.
 # When enabled, clients connect to LISTEN_IP:LISTEN_PORT and receive a copy.
 ENABLE_LISTENER=true
@@ -58,6 +68,7 @@ fanout_port() {
     local PORT="$1"
     local INDEX="$2"
     local LISTEN_PORT=""
+    local LABEL=""
 
     echo "[INFO] Fan-out worker starting for source port ${PORT}..."
 
@@ -86,6 +97,13 @@ fanout_port() {
             for IP in "${DEST_IPS[@]}"; do
                 PY_ARGS+=( "--dest" "${IP}:${DEST_PORT}" )
             done
+        fi
+
+        if [[ ${#PORT_LABELS[@]} -gt 0 ]]; then
+            LABEL="${PORT_LABELS[$INDEX]}"
+            if [[ -n "${LABEL}" ]]; then
+                PY_ARGS+=( "--label" "${LABEL}" )
+            fi
         fi
 
         echo "[INFO] Starting fan-out for source ${SRC_IP}:${PORT}"

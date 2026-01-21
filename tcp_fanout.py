@@ -39,6 +39,7 @@ class Fanout:
         send_timeout: float,
         source_bind_ip: Optional[str],
         throughput_interval: float,
+        label: Optional[str],
     ) -> None:
         self.source = source
         self.listen = listen
@@ -47,6 +48,7 @@ class Fanout:
         self.send_timeout = send_timeout
         self.source_bind_ip = source_bind_ip
         self.throughput_interval = throughput_interval
+        self.label = label
 
         self._lock = threading.Lock()
         self._clients: List[socket.socket] = []
@@ -144,6 +146,7 @@ class Fanout:
 
     def _throughput_loop(self) -> None:
         src_ip, src_port = self.source
+        label = self.label or str(src_port)
         last_time = time.monotonic()
         last_in = 0
         last_out = 0
@@ -161,7 +164,7 @@ class Fanout:
             mbps_in = (delta_in * 8) / (dt * 1_000_000)
             mbps_out = (delta_out * 8) / (dt * 1_000_000)
             print(
-                f"[STAT] {src_ip}:{src_port} "
+                f"[STAT] {label} "
                 f"in {mbps_in:.3f} Mbps out {mbps_out:.3f} Mbps"
             )
             last_time = now
@@ -234,6 +237,10 @@ def main(argv: List[str]) -> int:
         default=5.0,
         help="seconds between throughput samples (0 to disable)",
     )
+    ap.add_argument(
+        "--label",
+        help="optional label for stats (default: source port)",
+    )
     args = ap.parse_args(argv)
 
     listen = None
@@ -255,6 +262,7 @@ def main(argv: List[str]) -> int:
         send_timeout=args.send_timeout,
         source_bind_ip=args.source_bind_ip,
         throughput_interval=args.throughput_interval,
+        label=args.label,
     )
     fanout.run()
     return 0

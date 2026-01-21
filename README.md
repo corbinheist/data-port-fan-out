@@ -83,6 +83,13 @@ SOURCE_PORTS=(
   27999
 )
 
+# Optional labels aligned with SOURCE_PORTS (default label = port).
+PORT_LABELS=(
+  "Radar-A"
+  "Radar-B"
+  "Radar-C"
+)
+
 ENABLE_LISTENER=true
 LISTEN_IP="0.0.0.0"
 
@@ -107,6 +114,7 @@ DEST_IPS=(
 | `DEST_IPS` | All static destinations to forward data to |
 | `DEST_PORTS` | Optional per-port overrides for static destination ports |
 | `THROUGHPUT_INTERVAL` | Throughput stats sample interval in seconds (0 to disable) |
+| `PORT_LABELS` | Optional labels aligned with `SOURCE_PORTS` (default label = port) |
 
 ---
 
@@ -147,7 +155,7 @@ Each stream is duplicated identically.
 Each port logs periodic throughput stats in Mbps:
 
 ```
-[STAT] 192.168.1.150:27997 in 12.345 Mbps out 37.035 Mbps
+[STAT] Radar-A in 12.345 Mbps out 37.035 Mbps
 ```
 
 Configure the sample interval (or disable) with `THROUGHPUT_INTERVAL`.
