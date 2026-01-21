@@ -78,16 +78,23 @@ SRC_IP="192.168.1.150"
 SRC_BIND_IP="192.168.1.10"
 
 SOURCE_PORTS=(
-  27997
-  27998
-  27999
+    29979
+    29982
+    29981
+    29984
+    29986
+    29988  # add more ports as needed
 )
 
 # Optional labels aligned with SOURCE_PORTS (default label = port).
+# These should match EchoShield's Default Ports
 PORT_LABELS=(
-  "Radar-A"
-  "Radar-B"
-  "Radar-C"
+  "Status"
+  "Tracks"
+  "Detections"
+  "Measurements"
+  "Beams"
+  "Kinematics (Output)"
 )
 
 ENABLE_LISTENER=true
@@ -157,7 +164,7 @@ Each stream is duplicated identically.
 Each port logs periodic throughput stats in Mbps:
 
 ```
-[STAT] 2026-01-21 19:44:01 Radar-A (27997) in 12.345 Mbps out 37.035 Mbps
+[STAT] 2026-01-21 19:44:01 Radar-A (27997) in 12.345 Mbps out 37.035 Mbps clients=2 [192.168.1.10:50123, 192.168.1.11:50124]
 ```
 
 Configure the sample interval (or disable) with `THROUGHPUT_INTERVAL`.
@@ -167,7 +174,7 @@ Configure the sample interval (or disable) with `THROUGHPUT_INTERVAL`.
 Set `THROUGHPUT_LOG_FORMAT="json"` to emit one JSON line per update:
 
 ```
-{"type":"stat","ts":"2026-01-21 19:44:01","label":"Radar-A","port":27997,"mbps_in":12.345,"mbps_out":37.035}
+{"type":"stat","ts":"2026-01-21 19:44:01","label":"Radar-A","port":27997,"mbps_in":12.345,"mbps_out":37.035,"clients":["192.168.1.10:50123","192.168.1.11:50124"]}
 ```
 
 ---

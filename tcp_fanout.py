@@ -56,17 +56,17 @@ class Fanout:
         self.color_mode = color_mode
 
         self._lock = threading.Lock()
-        self._clients: List[socket.socket] = []
+        self._clients: List[Tuple[socket.socket, Tuple[str, int]]] = []
         self._dest_state: Dict[Dest, Tuple[Optional[socket.socket], float]] = {
             d: (None, 0.0) for d in dests
         }
         self._bytes_in = 0
         self._bytes_out = 0
 
-    def _add_client(self, sock: socket.socket) -> None:
+    def _add_client(self, sock: socket.socket, addr: Tuple[str, int]) -> None:
         sock.settimeout(self.send_timeout)
         with self._lock:
-            self._clients.append(sock)
+            self._clients.append((sock, addr))
 
     def _drop_client(self, sock: socket.socket) -> None:
         try:
@@ -74,8 +74,10 @@ class Fanout:
         except OSError:
             pass
         with self._lock:
-            if sock in self._clients:
-                self._clients.remove(sock)
+            for i, (client_sock, _) in enumerate(self._clients):
+                if client_sock is sock:
+                    self._clients.pop(i)
+                    break
 
     def _accept_loop(self) -> None:
         assert self.listen is not None
@@ -89,7 +91,7 @@ class Fanout:
             try:
                 client, addr = srv.accept()
                 print(f"[INFO] Client connected {addr[0]}:{addr[1]}")
-                self._add_client(client)
+                self._add_client(client, addr)
             except OSError:
                 time.sleep(0.2)
 
@@ -115,7 +117,7 @@ class Fanout:
             dest_items = list(self._dest_state.items())
 
         # Local listener clients
-        for c in clients:
+        for c, _addr in clients:
             try:
                 c.sendall(data)
                 with self._lock:
@@ -167,6 +169,7 @@ class Fanout:
             with self._lock:
                 total_in = self._bytes_in
                 total_out = self._bytes_out
+                client_addrs = [f"{ip}:{port}" for _, (ip, port) in self._clients]
             dt = now - last_time
             if dt <= 0:
                 continue
@@ -184,6 +187,7 @@ class Fanout:
                             "port": src_port,
                             "mbps_in": round(mbps_in, 3),
                             "mbps_out": round(mbps_out, 3),
+                            "clients": client_addrs,
                         }
                     )
                 )
@@ -191,9 +195,15 @@ class Fanout:
                 stat_tag = "[STAT]"
                 if use_color:
                     stat_tag = "\x1b[1;32m[STAT]\x1b[0m"
+                clients_text = ""
+                if client_addrs:
+                    clients_text = f" clients={len(client_addrs)} [{', '.join(client_addrs)}]"
+                else:
+                    clients_text = " clients=0"
                 print(
                     f"{stat_tag} {ts} {label} "
                     f"in {mbps_in:.3f} Mbps out {mbps_out:.3f} Mbps"
+                    f"{clients_text}"
                 )
             last_time = now
             last_in = total_in
