@@ -115,6 +115,8 @@ DEST_IPS=(
 | `DEST_PORTS` | Optional per-port overrides for static destination ports |
 | `THROUGHPUT_INTERVAL` | Throughput stats sample interval in seconds (0 to disable) |
 | `PORT_LABELS` | Optional labels aligned with `SOURCE_PORTS` (default label = port) |
+| `THROUGHPUT_LOG_FORMAT` | Throughput log format: `plain` or `json` |
+| `THROUGHPUT_COLOR` | Throughput color mode for `plain`: `auto`, `always`, `never` |
 
 ---
 
@@ -159,6 +161,14 @@ Each port logs periodic throughput stats in Mbps:
 ```
 
 Configure the sample interval (or disable) with `THROUGHPUT_INTERVAL`.
+
+### JSON Log Format
+
+Set `THROUGHPUT_LOG_FORMAT="json"` to emit one JSON line per update:
+
+```
+{"type":"stat","ts":"2026-01-21 19:44:01","label":"Radar-A","port":27997,"mbps_in":12.345,"mbps_out":37.035}
+```
 
 ---
 

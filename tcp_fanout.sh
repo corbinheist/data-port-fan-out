@@ -62,6 +62,12 @@ DEST_PORTS=(
 # Throughput monitor interval in seconds (0 to disable).
 THROUGHPUT_INTERVAL=5
 
+# Throughput log format: plain | json
+THROUGHPUT_LOG_FORMAT="plain"
+
+# Color mode for throughput logs (plain only): auto | always | never
+THROUGHPUT_COLOR="auto"
+
 # ---- FUNCTION ----
 
 fanout_port() {
@@ -114,7 +120,10 @@ fanout_port() {
             echo "[INFO] Forwarding enabled to ${#DEST_IPS[@]} destination(s)"
         fi
 
-        python ./tcp_fanout.py "${PY_ARGS[@]}" --throughput-interval "${THROUGHPUT_INTERVAL}"
+        python ./tcp_fanout.py "${PY_ARGS[@]}" \
+            --throughput-interval "${THROUGHPUT_INTERVAL}" \
+            --log-format "${THROUGHPUT_LOG_FORMAT}" \
+            --color "${THROUGHPUT_COLOR}"
 
         echo "[WARN] Fan-out exited for ${SRC_IP}:${PORT}. Restarting in 2 seconds..."
         sleep 2

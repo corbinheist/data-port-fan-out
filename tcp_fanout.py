@@ -8,6 +8,7 @@ Connects to a single source and broadcasts to:
 from __future__ import annotations
 
 import argparse
+import json
 import socket
 import sys
 import threading
@@ -40,6 +41,8 @@ class Fanout:
         source_bind_ip: Optional[str],
         throughput_interval: float,
         label: Optional[str],
+        log_format: str,
+        color_mode: str,
     ) -> None:
         self.source = source
         self.listen = listen
@@ -49,6 +52,8 @@ class Fanout:
         self.source_bind_ip = source_bind_ip
         self.throughput_interval = throughput_interval
         self.label = label
+        self.log_format = log_format
+        self.color_mode = color_mode
 
         self._lock = threading.Lock()
         self._clients: List[socket.socket] = []
@@ -147,6 +152,11 @@ class Fanout:
     def _throughput_loop(self) -> None:
         src_ip, src_port = self.source
         label = f"{self.label} ({src_port})" if self.label else str(src_port)
+        use_color = False
+        if self.color_mode == "always":
+            use_color = True
+        elif self.color_mode == "auto":
+            use_color = sys.stdout.isatty()
         last_time = time.monotonic()
         last_in = 0
         last_out = 0
@@ -164,10 +174,27 @@ class Fanout:
             delta_out = total_out - last_out
             mbps_in = (delta_in * 8) / (dt * 1_000_000)
             mbps_out = (delta_out * 8) / (dt * 1_000_000)
-            print(
-                f"[STAT] {ts} {label} "
-                f"in {mbps_in:.3f} Mbps out {mbps_out:.3f} Mbps"
-            )
+            if self.log_format == "json":
+                print(
+                    json.dumps(
+                        {
+                            "type": "stat",
+                            "ts": ts,
+                            "label": self.label or "",
+                            "port": src_port,
+                            "mbps_in": round(mbps_in, 3),
+                            "mbps_out": round(mbps_out, 3),
+                        }
+                    )
+                )
+            else:
+                stat_tag = "[STAT]"
+                if use_color:
+                    stat_tag = "\x1b[1;32m[STAT]\x1b[0m"
+                print(
+                    f"{stat_tag} {ts} {label} "
+                    f"in {mbps_in:.3f} Mbps out {mbps_out:.3f} Mbps"
+                )
             last_time = now
             last_in = total_in
             last_out = total_out
@@ -242,6 +269,18 @@ def main(argv: List[str]) -> int:
         "--label",
         help="optional label for stats (default: source port)",
     )
+    ap.add_argument(
+        "--log-format",
+        choices=["plain", "json"],
+        default="plain",
+        help="throughput log format",
+    )
+    ap.add_argument(
+        "--color",
+        choices=["auto", "always", "never"],
+        default="auto",
+        help="colorize throughput logs (plain format only)",
+    )
     args = ap.parse_args(argv)
 
     listen = None
@@ -264,6 +303,8 @@ def main(argv: List[str]) -> int:
         source_bind_ip=args.source_bind_ip,
         throughput_interval=args.throughput_interval,
         label=args.label,
+        log_format=args.log_format,
+        color_mode=args.color,
     )
     fanout.run()
     return 0
