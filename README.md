@@ -155,7 +155,7 @@ Each stream is duplicated identically.
 Each port logs periodic throughput stats in Mbps:
 
 ```
-[STAT] Radar-A in 12.345 Mbps out 37.035 Mbps
+[STAT] Radar-A (27997) in 12.345 Mbps out 37.035 Mbps
 ```
 
 Configure the sample interval (or disable) with `THROUGHPUT_INTERVAL`.

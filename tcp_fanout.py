@@ -146,7 +146,7 @@ class Fanout:
 
     def _throughput_loop(self) -> None:
         src_ip, src_port = self.source
-        label = self.label or str(src_port)
+        label = f"{self.label} ({src_port})" if self.label else str(src_port)
         last_time = time.monotonic()
         last_in = 0
         last_out = 0

@@ -123,6 +123,12 @@ fanout_port() {
 
 # ---- MAIN ----
 
+# Validate labels length if provided
+if [[ ${#PORT_LABELS[@]} -gt 0 && ${#PORT_LABELS[@]} -ne ${#SOURCE_PORTS[@]} ]]; then
+    echo "[ERROR] PORT_LABELS length (${#PORT_LABELS[@]}) must match SOURCE_PORTS length (${#SOURCE_PORTS[@]})"
+    exit 2
+fi
+
 # Start a separate background worker for each port
 INDEX=0
 for PORT in "${SOURCE_PORTS[@]}"; do
