@@ -153,6 +153,7 @@ class Fanout:
         while True:
             time.sleep(self.throughput_interval)
             now = time.monotonic()
+            ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
             with self._lock:
                 total_in = self._bytes_in
                 total_out = self._bytes_out
@@ -164,7 +165,7 @@ class Fanout:
             mbps_in = (delta_in * 8) / (dt * 1_000_000)
             mbps_out = (delta_out * 8) / (dt * 1_000_000)
             print(
-                f"[STAT] {label} "
+                f"[STAT] {ts} {label} "
                 f"in {mbps_in:.3f} Mbps out {mbps_out:.3f} Mbps"
             )
             last_time = now
