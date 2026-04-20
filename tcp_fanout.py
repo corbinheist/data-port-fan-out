@@ -8,15 +8,16 @@ Connects to a single source and broadcasts to:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import socket
 import sys
 import threading
 import time
-from typing import Dict, List, Optional, Tuple
 
+__version__ = "0.1.0"
 
-Dest = Tuple[str, int]
+Dest = tuple[str, int]
 
 
 def parse_dest(value: str) -> Dest:
@@ -25,22 +26,22 @@ def parse_dest(value: str) -> Dest:
     ip, port_s = value.rsplit(":", 1)
     try:
         port = int(port_s)
-    except ValueError:
-        raise argparse.ArgumentTypeError("dest port must be int")
+    except ValueError as err:
+        raise argparse.ArgumentTypeError("dest port must be int") from err
     return ip, port
 
 
 class Fanout:
     def __init__(
         self,
-        source: Tuple[str, int],
-        listen: Optional[Tuple[str, int]],
-        dests: List[Dest],
+        source: tuple[str, int],
+        listen: tuple[str, int] | None,
+        dests: list[Dest],
         reconnect_delay: float,
         send_timeout: float,
-        source_bind_ip: Optional[str],
+        source_bind_ip: str | None,
         throughput_interval: float,
-        label: Optional[str],
+        label: str | None,
         log_format: str,
         color_mode: str,
     ) -> None:
@@ -56,24 +57,26 @@ class Fanout:
         self.color_mode = color_mode
 
         self._lock = threading.Lock()
-        self._clients: List[Tuple[socket.socket, Tuple[str, int]]] = []
-        self._dest_state: Dict[Dest, Tuple[Optional[socket.socket], float]] = {
+        self._clients: list[tuple[socket.socket, tuple[str, int]]] = []
+        self._dest_state: dict[Dest, tuple[socket.socket | None, float]] = {
             d: (None, 0.0) for d in dests
         }
         self._bytes_in = 0
         self._bytes_out = 0
+        self._drops_total = 0
+        self._send_timeouts_total = 0
+        self._slow_send_count = 0
 
-    def _add_client(self, sock: socket.socket, addr: Tuple[str, int]) -> None:
+    def _add_client(self, sock: socket.socket, addr: tuple[str, int]) -> None:
         sock.settimeout(self.send_timeout)
         with self._lock:
             self._clients.append((sock, addr))
 
     def _drop_client(self, sock: socket.socket) -> None:
-        try:
+        with contextlib.suppress(OSError):
             sock.close()
-        except OSError:
-            pass
         with self._lock:
+            self._drops_total += 1
             for i, (client_sock, _) in enumerate(self._clients):
                 if client_sock is sock:
                     self._clients.pop(i)
@@ -95,7 +98,7 @@ class Fanout:
             except OSError:
                 time.sleep(0.2)
 
-    def _connect_dest(self, dest: Dest) -> Optional[socket.socket]:
+    def _connect_dest(self, dest: Dest) -> socket.socket | None:
         ip, port = dest
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -104,10 +107,8 @@ class Fanout:
             print(f"[INFO] Connected to dest {ip}:{port}")
             return s
         except OSError:
-            try:
+            with contextlib.suppress(OSError):
                 s.close()
-            except OSError:
-                pass
             return None
 
     def _send_to_all(self, data: bytes) -> None:
@@ -116,14 +117,22 @@ class Fanout:
             clients = list(self._clients)
             dest_items = list(self._dest_state.items())
 
+        slow_threshold = self.send_timeout * 0.5
+
         # Local listener clients
         for c, _addr in clients:
             try:
+                t0 = time.monotonic()
                 c.sendall(data)
+                elapsed = time.monotonic() - t0
                 with self._lock:
                     self._bytes_out += data_len
+                    if elapsed >= slow_threshold:
+                        self._slow_send_count += 1
             except OSError:
                 print("[WARN] Dropping local client")
+                with self._lock:
+                    self._send_timeouts_total += 1
                 self._drop_client(c)
 
         # Static destination sockets
@@ -139,15 +148,19 @@ class Fanout:
             if sock is None:
                 continue
             try:
+                t0 = time.monotonic()
                 sock.sendall(data)
+                elapsed = time.monotonic() - t0
                 with self._lock:
                     self._bytes_out += data_len
+                    if elapsed >= slow_threshold:
+                        self._slow_send_count += 1
             except OSError:
                 print(f"[WARN] Dest {dest[0]}:{dest[1]} disconnected")
-                try:
+                with self._lock:
+                    self._send_timeouts_total += 1
+                with contextlib.suppress(OSError):
                     sock.close()
-                except OSError:
-                    pass
                 with self._lock:
                     self._dest_state[dest] = (None, now)
 
@@ -169,6 +182,9 @@ class Fanout:
             with self._lock:
                 total_in = self._bytes_in
                 total_out = self._bytes_out
+                drops = self._drops_total
+                send_timeouts = self._send_timeouts_total
+                slow_sends = self._slow_send_count
                 client_addrs = [f"{ip}:{port}" for _, (ip, port) in self._clients]
             dt = now - last_time
             if dt <= 0:
@@ -188,6 +204,9 @@ class Fanout:
                             "mbps_in": round(mbps_in, 3),
                             "mbps_out": round(mbps_out, 3),
                             "clients": client_addrs,
+                            "drops": drops,
+                            "send_timeouts": send_timeouts,
+                            "slow_sends": slow_sends,
                         }
                     )
                 )
@@ -204,6 +223,7 @@ class Fanout:
                     f"{stat_tag} {ts} {label} "
                     f"in {mbps_in:.3f} Mbps out {mbps_out:.3f} Mbps"
                     f"{clients_text}"
+                    f" drops={drops} slow_sends={slow_sends}"
                 )
             last_time = now
             last_in = total_in
@@ -242,16 +262,15 @@ class Fanout:
                         self._bytes_in += len(data)
                     self._send_to_all(data)
             except OSError:
-                try:
+                with contextlib.suppress(OSError):
                     src.close()
-                except OSError:
-                    pass
                 print("[WARN] Source disconnected, retrying...")
                 time.sleep(self.reconnect_delay)
 
 
-def main(argv: List[str]) -> int:
+def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="TCP fan-out helper")
+    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     ap.add_argument("--source", required=True, help="source ip")
     ap.add_argument("--source-port", type=int, required=True, help="source port")
     ap.add_argument(

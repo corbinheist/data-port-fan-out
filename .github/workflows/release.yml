@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify version tag matches code
+        run: |
+          TAG="${GITHUB_REF#refs/tags/v}"
+          CODE_VERSION=$(python -c "import tcp_fanout; print(tcp_fanout.__version__)")
+          TOML_VERSION=$(python -c "
+          import tomllib
+          with open('pyproject.toml', 'rb') as f:
+              print(tomllib.load(f)['project']['version'])
+          ")
+          if [ "$TAG" != "$CODE_VERSION" ]; then
+            echo "::error::Tag v$TAG does not match __version__ ($CODE_VERSION)"
+            exit 1
+          fi
+          if [ "$TAG" != "$TOML_VERSION" ]; then
+            echo "::error::Tag v$TAG does not match pyproject.toml version ($TOML_VERSION)"
+            exit 1
+          fi
+          echo "Version $TAG verified."
+
+      - run: pip install ruff mypy pytest pytest-timeout
+      - run: ruff check .
+      - run: mypy tcp_fanout.py
+      - run: pytest -v --tb=short -m "not slow"
+
+  release:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate changelog
+        id: changelog
+        run: |
+          # Get previous tag
+          PREV_TAG=$(git tag --sort=-creatordate | head -2 | tail -1)
+          if [ -z "$PREV_TAG" ] || [ "$PREV_TAG" = "${GITHUB_REF#refs/tags/}" ]; then
+            echo "body=Initial release." >> "$GITHUB_OUTPUT"
+          else
+            LOG=$(git log --pretty=format:"- %s" "$PREV_TAG"..HEAD -- ':!.github')
+            EOF=$(dd if=/dev/urandom bs=15 count=1 status=none | base64)
+            echo "body<<$EOF" >> "$GITHUB_OUTPUT"
+            echo "$LOG" >> "$GITHUB_OUTPUT"
+            echo "$EOF" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          body: |
+            ## Changes
+
+            ${{ steps.changelog.outputs.body }}
+          files: |
+            tcp_fanout.py
+            tcp_fanout.sh
