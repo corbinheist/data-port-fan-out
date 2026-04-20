@@ -1,0 +1,19 @@
+src_ip = "192.168.1.150"
+# src_bind_ip = "192.168.1.10"
+
+source_ports = [29979, 29982, 29981, 29984, 29986, 29988]
+# port_labels = ["Status", "Tracks", "Detections", "Measurements", "Beams", "Kinematics"]
+
+enable_listener = true
+listen_ip = "0.0.0.0"
+# listen_ports = []
+
+enable_forward = true
+dest_ips = ["10.42.1.4"]
+# dest_ports = []
+
+reconnect_delay_secs = 2.0
+send_timeout_secs = 1.0
+throughput_interval_secs = 5.0
+log_format = "plain"
+color = "auto"
