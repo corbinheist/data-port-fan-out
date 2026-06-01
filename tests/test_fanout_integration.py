@@ -355,6 +355,7 @@ class TestThroughputStats:
         assert "mbps_in" in obj
         assert "mbps_out" in obj
         assert "drops" in obj
-        assert "send_timeouts" in obj
         assert "slow_sends" in obj
+        assert "overflow_drops" in obj
+        assert "error_drops" in obj
         assert "clients" in obj

@@ -23,6 +23,7 @@ def _make_fanout(**kwargs: object) -> Fanout:
         "label": None,
         "log_format": "plain",
         "color_mode": "never",
+        "queue_depth": 256,
     }
     defaults.update(kwargs)
     return Fanout(**defaults)  # type: ignore[arg-type]
@@ -68,13 +69,15 @@ class TestClientManagement:
 
 
 class TestStateInitialization:
-    def test_dest_state_initialization(self) -> None:
+    def test_dest_outputs_initialization(self) -> None:
         dests = [("10.0.0.1", 8001), ("10.0.0.2", 8002)]
         f = _make_fanout(dests=dests)
-        for d in dests:
-            sock, last_attempt = f._dest_state[d]
-            assert sock is None
-            assert last_attempt == 0.0
+        assert len(f._dest_outputs) == 2
+        for i, d in enumerate(dests):
+            out = f._dest_outputs[i]
+            assert out.addr == d
+            assert out.kind == "dest"
+            assert out.sock is None  # not connected until run()
 
     def test_bytes_counters_start_zero(self) -> None:
         f = _make_fanout()
@@ -84,16 +87,21 @@ class TestStateInitialization:
     def test_monitoring_counters_start_zero(self) -> None:
         f = _make_fanout()
         assert f._drops_total == 0
-        assert f._send_timeouts_total == 0
+        assert f._overflow_drops_total == 0
+        assert f._error_drops_total == 0
         assert f._slow_send_count == 0
 
 
 class TestSendTimeout:
-    def test_send_timeout_applied_to_client(self) -> None:
+    def test_client_has_no_send_timeout(self) -> None:
+        # In the writer-thread model the client socket must stay blocking (no
+        # per-send timeout) so a slow send is never truncated mid-chunk; the
+        # writer is unblocked by close() on overflow/shutdown instead.
         f = _make_fanout(send_timeout=2.5)
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             f._add_client(s, ("127.0.0.1", 50000))
-            assert s.gettimeout() == 2.5
+            assert s.gettimeout() is None
         finally:
+            f._drop_client(s)
             s.close()

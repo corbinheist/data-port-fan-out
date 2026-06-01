@@ -120,6 +120,7 @@ DEST_IPS=(
 | `ENABLE_FORWARD` | Enable static destination forwarding |
 | `DEST_IPS` | All static destinations to forward data to |
 | `DEST_PORTS` | Optional per-port overrides for static destination ports |
+| `QUEUE_DEPTH` | Max buffered chunks per output before a slow consumer is dropped & resynced (default 256) |
 | `THROUGHPUT_INTERVAL` | Throughput stats sample interval in seconds (0 to disable) |
 | `PORT_LABELS` | Optional labels aligned with `SOURCE_PORTS` (default label = port) |
 | `THROUGHPUT_LOG_FORMAT` | Throughput log format: `plain` or `json` |
@@ -164,8 +165,19 @@ Each stream is duplicated identically.
 Each port logs periodic throughput stats in Mbps:
 
 ```
-[STAT] 2026-01-21 19:44:01 Radar-A (27997) in 12.345 Mbps out 37.035 Mbps clients=2 [192.168.1.10:50123, 192.168.1.11:50124]
+[STAT] 2026-01-21 19:44:01 Radar-A (27997) in 12.345 Mbps out 37.035 Mbps clients=2 [192.168.1.10:50123, 192.168.1.11:50124] drops=0 slow_sends=0 overflow=0 errors=0 client_drops=0 dest_drops=0
 ```
+
+Drop counters are disaggregated so a real outage is distinguishable from routine
+backpressure:
+
+| Field | Meaning |
+|-------|---------|
+| `drops` | total consumers dropped (all reasons) |
+| `slow_sends` | successful sends that took >= half the send timeout |
+| `overflow` | drops caused by a full per-output queue (sustained backpressure) |
+| `errors` | drops caused by a genuine socket error (reset/broken pipe) |
+| `client_drops` / `dest_drops` | drops attributed to listener clients vs static dests |
 
 Configure the sample interval (or disable) with `THROUGHPUT_INTERVAL`.
 
@@ -174,7 +186,7 @@ Configure the sample interval (or disable) with `THROUGHPUT_INTERVAL`.
 Set `THROUGHPUT_LOG_FORMAT="json"` to emit one JSON line per update:
 
 ```
-{"type":"stat","ts":"2026-01-21 19:44:01","label":"Radar-A","port":27997,"mbps_in":12.345,"mbps_out":37.035,"clients":["192.168.1.10:50123","192.168.1.11:50124"]}
+{"type":"stat","ts":"2026-01-21 19:44:01","label":"Radar-A","port":27997,"mbps_in":12.345,"mbps_out":37.035,"clients":["192.168.1.10:50123","192.168.1.11:50124"],"drops":0,"slow_sends":0,"overflow_drops":0,"error_drops":0,"client_drops":0,"dest_drops":0}
 ```
 
 ---
@@ -192,8 +204,15 @@ Each source port runs a small Python helper that:
 ## Limitations
 
 ### 1. Backpressure
-If a destination is slow or unresponsive, it may be dropped. Slow or
-flaky receivers can still affect throughput.
+Each output (listener client or static dest) has its own bounded queue
+(`QUEUE_DEPTH` chunks) and a dedicated writer, so one slow consumer can no longer
+stall the source read or starve the other outputs. A consumer that keeps falling
+behind fills its queue and is then dropped at a clean chunk boundary ("disconnect
+& resync") — it is never sent a partial/spliced record, which would corrupt a
+framed stream. A brief, transient slowness that fits inside the queue is absorbed
+and does **not** drop the consumer (no flapping). Listener clients reconnect by
+redialing; static dests reconnect on their own. A momentary send timeout is no
+longer treated as a disconnect.
 
 ### 2. Destination applications must accept multiple TCP clients
 Some services accept only one TCP connection at a time.

@@ -59,6 +59,10 @@ DEST_PORTS=(
   # 27999
 )
 
+# Max buffered chunks per output before a slow consumer is overflow-dropped
+# (clean disconnect + resync). ~256 chunks ~= 1 MiB ~= a few seconds at 2 Mbps.
+QUEUE_DEPTH=256
+
 # Throughput monitor interval in seconds (0 to disable).
 THROUGHPUT_INTERVAL=5
 
@@ -121,6 +125,7 @@ fanout_port() {
         fi
 
         python ./tcp_fanout.py "${PY_ARGS[@]}" \
+            --queue-depth "${QUEUE_DEPTH}" \
             --throughput-interval "${THROUGHPUT_INTERVAL}" \
             --log-format "${THROUGHPUT_LOG_FORMAT}" \
             --color "${THROUGHPUT_COLOR}"
